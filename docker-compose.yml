@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mundial}
+      POSTGRES_USER: ${POSTGRES_USER:-mundial}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mundial_dev}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mundial}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api1: &api
+    build: ./backend
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mundial}:${POSTGRES_PASSWORD:-mundial_dev}@db:5432/${POSTGRES_DB:-mundial}
+      JWT_SECRET: ${JWT_SECRET:-cambiar-en-produccion}
+      DB_POOL_SIZE: 10
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api2:
+    <<: *api
+
+  web:
+    build: ./frontend
+    ports:
+      - "8088:80"
+    depends_on:
+      - api1
+      - api2
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
